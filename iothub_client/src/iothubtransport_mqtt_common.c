@@ -2495,6 +2495,7 @@ static bool ProcessPendingTelemetryMessages(PMQTTTRANSPORT_HANDLE_DATA transport
     {
         MQTT_MESSAGE_DETAILS_LIST* msg_detail_entry = containingRecord(current_entry, MQTT_MESSAGE_DETAILS_LIST, entry);
         PDLIST_ENTRY next_entry = current_entry->Flink;
+        bool message_completed = false;
 
         if (((current_ms - msg_detail_entry->msgCreationTime) / 1000) >= TELEMETRY_MSG_TIMEOUT_MIN)
         {
@@ -2513,9 +2514,12 @@ static bool ProcessPendingTelemetryMessages(PMQTTTRANSPORT_HANDLE_DATA transport
             (void)DList_RemoveEntryList(current_entry);
             notifyApplicationOfSendMessageComplete(msg_detail_entry->iotHubMessageEntry, transport_data, IOTHUB_CLIENT_CONFIRMATION_MESSAGE_TIMEOUT);
             free(msg_detail_entry);
+            message_completed = true;
         }
-        // Do not resend on a connection about to be torn down.
-        else if (!disconnect_required && ((current_ms - msg_detail_entry->msgPublishTime) / 1000) > RESEND_TIMEOUT_VALUE_MIN)
+        // Do not resend on a connection about to be torn down. A message resent in this pass has a publish
+        // time after current_ms, so it is not resent again when the walk revisits it.
+        else if (!disconnect_required && current_ms >= msg_detail_entry->msgPublishTime &&
+            ((current_ms - msg_detail_entry->msgPublishTime) / 1000) > RESEND_TIMEOUT_VALUE_MIN)
         {
             // Ensure that the packet state is PUBLISH_TYPE and then attempt to send the message
             // again
@@ -2529,6 +2533,7 @@ static bool ProcessPendingTelemetryMessages(PMQTTTRANSPORT_HANDLE_DATA transport
                     (void)DList_RemoveEntryList(current_entry);
                     notifyApplicationOfSendMessageComplete(msg_detail_entry->iotHubMessageEntry, transport_data, IOTHUB_CLIENT_CONFIRMATION_ERROR);
                     free(msg_detail_entry);
+                    message_completed = true;
                 }
                 else
                 {
@@ -2537,6 +2542,7 @@ static bool ProcessPendingTelemetryMessages(PMQTTTRANSPORT_HANDLE_DATA transport
                         (void)DList_RemoveEntryList(current_entry);
                         notifyApplicationOfSendMessageComplete(msg_detail_entry->iotHubMessageEntry, transport_data, IOTHUB_CLIENT_CONFIRMATION_ERROR);
                         free(msg_detail_entry);
+                        message_completed = true;
                     }
                 }
             }
@@ -2545,7 +2551,9 @@ static bool ProcessPendingTelemetryMessages(PMQTTTRANSPORT_HANDLE_DATA transport
                 msg_detail_entry->msgPublishTime = current_ms;
             }
         }
-        current_entry = next_entry;
+        // A completion callback may call SDK APIs that pump the MQTT client (e.g. OPTION_KEEP_ALIVE), whose
+        // PUBACK handling frees other entries: resume from the live list head. Revisited entries are no-ops.
+        current_entry = message_completed ? transport_data->telemetry_waitingForAck.Flink : next_entry;
     }
 
     // Done after the walk: DisconnectFromClient() pumps the MQTT client, whose PUBACK handling

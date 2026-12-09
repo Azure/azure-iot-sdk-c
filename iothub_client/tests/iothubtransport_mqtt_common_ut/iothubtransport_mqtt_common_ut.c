@@ -258,6 +258,13 @@ static size_t g_send_complete_count;
 static size_t g_mqtt_client_disconnect_count;
 static size_t g_communication_error_count;
 
+// Transport whose keep-alive my_Transport_SendComplete_Callback changes, once, from a timeout completion; NULL for none.
+static TRANSPORT_LL_HANDLE g_transport_to_change_keep_alive_on_timeout;
+
+// mqtt_client_publish calls made, and how many more succeed before one fails (0: none fails).
+static size_t g_mqtt_client_publish_count;
+static size_t g_mqtt_client_publish_calls_until_failure;
+
 static CONSTBUFFER_HANDLE TEST_CONST_BUFFER_HANDLE = (CONSTBUFFER_HANDLE)0x2331;
 
 // Use #define and not const because switch statement that consumes these assumes they're not const and won't compile.
@@ -470,6 +477,14 @@ static void my_Transport_SendComplete_Callback(PDLIST_ENTRY completed, IOTHUB_CL
         g_send_complete_results[g_send_complete_count] = result;
     }
     g_send_complete_count++;
+
+    if (result == IOTHUB_CLIENT_CONFIRMATION_MESSAGE_TIMEOUT && g_transport_to_change_keep_alive_on_timeout != NULL)
+    {
+        TRANSPORT_LL_HANDLE handle = g_transport_to_change_keep_alive_on_timeout;
+        int keep_alive = 120;
+        g_transport_to_change_keep_alive_on_timeout = NULL;
+        (void)IoTHubTransport_MQTT_Common_SetOption(handle, OPTION_KEEP_ALIVE, &keep_alive);
+    }
 }
 
 static void my_Transport_ConnectionStatusCallBack(IOTHUB_CLIENT_CONNECTION_STATUS status, IOTHUB_CLIENT_CONNECTION_STATUS_REASON reason, void* ctx)
@@ -490,6 +505,19 @@ static MQTT_CLIENT_HANDLE my_mqtt_client_init(ON_MQTT_MESSAGE_RECV_CALLBACK msgR
     g_fnMqttErrorCallback = errorCallback;
     g_errorcallbackCtx = errorcallbackCtx;
     return (MQTT_CLIENT_HANDLE)my_gballoc_malloc(sizeof(MQTT_CLIENT_HANDLE));
+}
+
+static int my_mqtt_client_publish(MQTT_CLIENT_HANDLE handle, MQTT_MESSAGE_HANDLE msgHandle)
+{
+    int result = 0;
+    (void)handle;
+    (void)msgHandle;
+    g_mqtt_client_publish_count++;
+    if (g_mqtt_client_publish_calls_until_failure != 0 && --g_mqtt_client_publish_calls_until_failure == 0)
+    {
+        result = MU_FAILURE;
+    }
+    return result;
 }
 
 static int my_mqtt_client_disconnect(MQTT_CLIENT_HANDLE handle, ON_MQTT_DISCONNECTED_CALLBACK callback, void* ctx)
@@ -889,6 +917,7 @@ TEST_SUITE_INITIALIZE(suite_init)
     REGISTER_GLOBAL_MOCK_FAIL_RETURN(mqtt_client_unsubscribe, MU_FAILURE);
 
     REGISTER_GLOBAL_MOCK_RETURN(mqtt_client_publish, 0);
+    REGISTER_GLOBAL_MOCK_HOOK(mqtt_client_publish, my_mqtt_client_publish);
     REGISTER_GLOBAL_MOCK_FAIL_RETURN(mqtt_client_publish, MU_FAILURE);
 
     REGISTER_GLOBAL_MOCK_RETURNS(mqttmessage_setIsDuplicateMsg, 0, MU_FAILURE);
@@ -1015,6 +1044,9 @@ static void reset_test_data()
     memset(g_send_complete_entries, 0, sizeof(g_send_complete_entries));
     g_mqtt_client_disconnect_count = 0;
     g_communication_error_count = 0;
+    g_transport_to_change_keep_alive_on_timeout = NULL;
+    g_mqtt_client_publish_count = 0;
+    g_mqtt_client_publish_calls_until_failure = 0;
 }
 
 TEST_FUNCTION_INITIALIZE(method_init)
@@ -5300,6 +5332,96 @@ TEST_FUNCTION(IoTHubTransport_MQTT_Common_DoWork_message_timeout_with_puback_dur
     ASSERT_ARE_EQUAL(int, (int)IOTHUB_CLIENT_CONFIRMATION_OK, (int)g_send_complete_results[1]);
     ASSERT_ARE_EQUAL(size_t, 1, g_mqtt_client_disconnect_count);
     ASSERT_ARE_EQUAL(size_t, 1, g_communication_error_count);
+
+    //cleanup
+    IoTHubTransport_MQTT_Common_Destroy(handle);
+}
+
+// Regression test: a completion callback may call SDK APIs other than DoWork and Destroy.  Changing the
+// keep-alive from the timeout callback tears the connection down right there, and a PUBACK handled during
+// that teardown frees another pending message.  The timeout walk must not resume on that freed entry.
+TEST_FUNCTION(IoTHubTransport_MQTT_Common_DoWork_message_timeout_callback_changing_keep_alive_succeeds)
+{
+    IOTHUB_MESSAGE_LIST message1;
+    IOTHUB_MESSAGE_LIST message2;
+    IOTHUB_MESSAGE_LIST message3;
+    TRANSPORT_LL_HANDLE handle;
+
+    // arrange
+    IOTHUBTRANSPORT_CONFIG config = { 0 };
+    SetupIothubTransportConfig(&config, TEST_DEVICE_ID, TEST_DEVICE_KEY, TEST_IOTHUB_NAME, TEST_IOTHUB_SUFFIX, TEST_PROTOCOL_GATEWAY_HOSTNAME, NULL);
+
+    handle = IoTHubTransport_MQTT_Common_Create(&config, get_IO_transport, &transport_cb_info, transport_cb_ctx);
+    IoTHubTransport_MQTT_Common_DoWork(handle);
+    complete_transport_connection(handle);
+
+    // message1 now, message2 and message3 a resend period later, so only message1 times out.
+    publish_telemetry_message(handle, config.waitingToSend, &message1);
+    g_current_ms += RESEND_TIMEOUT_VALUE_MS;
+    publish_telemetry_message(handle, config.waitingToSend, &message2);
+    publish_telemetry_message(handle, config.waitingToSend, &message3);
+    g_current_ms += RESEND_TIMEOUT_VALUE_MS;
+
+    g_send_complete_count = 0;
+    memset(g_send_complete_entries, 0, sizeof(g_send_complete_entries));
+
+    // message1's timeout callback changes the keep-alive; message2's PUBACK is read during the resulting teardown.
+    g_transport_to_change_keep_alive_on_timeout = handle;
+    g_puback_packet_id_on_dowork = SECOND_TELEMETRY_PACKET_ID;
+
+    // act
+    IoTHubTransport_MQTT_Common_DoWork(handle);
+
+    // assert
+    ASSERT_IS_NULL(g_transport_to_change_keep_alive_on_timeout, "the keep-alive must have been changed from the callback");
+    ASSERT_ARE_EQUAL(int, 0, (int)g_puback_packet_id_on_dowork, "the simulated PUBACK must have been delivered");
+    ASSERT_ARE_EQUAL(size_t, 2, g_send_complete_count, "each message completed once, message3 left pending");
+    ASSERT_ARE_EQUAL(void_ptr, (void*)&message1.entry, (void*)g_send_complete_entries[0]);
+    ASSERT_ARE_EQUAL(int, (int)IOTHUB_CLIENT_CONFIRMATION_MESSAGE_TIMEOUT, (int)g_send_complete_results[0]);
+    ASSERT_ARE_EQUAL(void_ptr, (void*)&message2.entry, (void*)g_send_complete_entries[1]);
+    ASSERT_ARE_EQUAL(int, (int)IOTHUB_CLIENT_CONFIRMATION_OK, (int)g_send_complete_results[1]);
+    ASSERT_ARE_EQUAL(size_t, 1, g_mqtt_client_disconnect_count);
+    ASSERT_ARE_EQUAL(size_t, 1, g_communication_error_count);
+
+    //cleanup
+    IoTHubTransport_MQTT_Common_Destroy(handle);
+}
+
+// Regression test: after a message is completed, the walk over pending telemetry restarts from the list
+// head.  A message already resent in that pass must not be resent again when the walk revisits it.
+TEST_FUNCTION(IoTHubTransport_MQTT_Common_DoWork_resend_not_repeated_when_walk_restarts)
+{
+    IOTHUB_MESSAGE_LIST message1;
+    IOTHUB_MESSAGE_LIST message2;
+    TRANSPORT_LL_HANDLE handle;
+
+    // arrange
+    IOTHUBTRANSPORT_CONFIG config = { 0 };
+    SetupIothubTransportConfig(&config, TEST_DEVICE_ID, TEST_DEVICE_KEY, TEST_IOTHUB_NAME, TEST_IOTHUB_SUFFIX, TEST_PROTOCOL_GATEWAY_HOSTNAME, NULL);
+
+    handle = IoTHubTransport_MQTT_Common_Create(&config, get_IO_transport, &transport_cb_info, transport_cb_ctx);
+    IoTHubTransport_MQTT_Common_DoWork(handle);
+    complete_transport_connection(handle);
+
+    memset(&message1, 0, sizeof(IOTHUB_MESSAGE_LIST));
+    message1.messageHandle = TEST_IOTHUB_MSG_STRING;
+    DList_InsertTailList(config.waitingToSend, &(message1.entry));
+    publish_telemetry_message(handle, config.waitingToSend, &message2);
+
+    // Both messages are due for a resend; message1's resend succeeds, message2's fails and completes it.
+    g_current_ms += RESEND_TIMEOUT_VALUE_MS;
+    g_send_complete_count = 0;
+    g_mqtt_client_publish_count = 0;
+    g_mqtt_client_publish_calls_until_failure = 2;
+
+    // act
+    IoTHubTransport_MQTT_Common_DoWork(handle);
+
+    // assert
+    ASSERT_ARE_EQUAL(size_t, 2, g_mqtt_client_publish_count, "message1 must be resent once");
+    ASSERT_ARE_EQUAL(size_t, 1, g_send_complete_count);
+    ASSERT_ARE_EQUAL(void_ptr, (void*)&message2.entry, (void*)g_send_complete_entries[0]);
+    ASSERT_ARE_EQUAL(int, (int)IOTHUB_CLIENT_CONFIRMATION_ERROR, (int)g_send_complete_results[0]);
 
     //cleanup
     IoTHubTransport_MQTT_Common_Destroy(handle);
