@@ -2476,51 +2476,50 @@ static bool RetrieveMessagePayload(IOTHUB_MESSAGE_HANDLE messageHandle, const un
     return result;
 }
 
-//
-// ProcessPendingTelemetryMessages examines each telemetry message the device/module has sent that hasn't yet been PUBACK'd.
-// Returns true if it tore the connection down, in which case the caller must not run any further
-// publish or telemetry work in this DoWork pass.
-// For each message, it might:
-// * Ignore it, if its timeout has not yet been reached.
-// * Attempt to retry PUBLISH the message, if has remaining retries left.
-// * Stop attempting to send the message.  This will result in tearing down the underlying MQTT/TCP connection because it indicates
-//   something is wrong.
-//
+/**
+ * @brief Times out, resends or leaves each telemetry message that is still waiting for its PUBACK.
+ *
+ * Every message older than TELEMETRY_MSG_TIMEOUT_MIN is completed with IOTHUB_CLIENT_CONFIRMATION_MESSAGE_TIMEOUT.
+ * The connection is torn down, once, only if one of them was first published on the current connection:
+ * a message left over from a connection already torn down says nothing about the current one.
+ *
+ * @return true if the connection was torn down; the caller must then end its DoWork pass.
+ */
 static bool ProcessPendingTelemetryMessages(PMQTTTRANSPORT_HANDLE_DATA transport_data)
 {
-    bool disconnected = false;
+    bool disconnect_required = false;
     PDLIST_ENTRY current_entry = transport_data->telemetry_waitingForAck.Flink;
     tickcounter_ms_t current_ms;
     (void)tickcounter_get_current_ms(transport_data->msgTickCounter, &current_ms);
     while (current_entry != &transport_data->telemetry_waitingForAck)
     {
         MQTT_MESSAGE_DETAILS_LIST* msg_detail_entry = containingRecord(current_entry, MQTT_MESSAGE_DETAILS_LIST, entry);
-        DLIST_ENTRY nextListEntry;
-        nextListEntry.Flink = current_entry->Flink;
+        PDLIST_ENTRY next_entry = current_entry->Flink;
+        bool message_completed = false;
 
         if (((current_ms - msg_detail_entry->msgCreationTime) / 1000) >= TELEMETRY_MSG_TIMEOUT_MIN)
         {
-            uint16_t timed_out_packet_id = msg_detail_entry->packet_id;
+            if (transport_data->mqttClientStatus == MQTT_CLIENT_STATUS_CONNECTED &&
+                msg_detail_entry->msgCreationTime >= transport_data->mqtt_connect_time)
+            {
+                LogError("Disconnecting MQTT connection because message PUBACK (%d) timeout.", msg_detail_entry->packet_id);
+                disconnect_required = true;
+            }
+            else
+            {
+                LogError("Message PUBACK (%d) timeout; it was published on an earlier connection.", msg_detail_entry->packet_id);
+            }
 
-            // Unlink the entry before invoking any callback: that is what stops a re-entrant
-            // caller finding it on the list and completing it a second time. It is freed once
-            // the completion callback, which reads its iotHubMessageEntry, has returned.
+            // Unlinked before the completion callback so nothing can find and complete it again.
             (void)DList_RemoveEntryList(current_entry);
             notifyApplicationOfSendMessageComplete(msg_detail_entry->iotHubMessageEntry, transport_data, IOTHUB_CLIENT_CONFIRMATION_MESSAGE_TIMEOUT);
             free(msg_detail_entry);
-            LogError("Disconnecting MQTT connection because message PUBACK (%d) timeout.", timed_out_packet_id);
-
-            DisconnectFromClient(transport_data);
-            transport_data->transport_callbacks.connection_status_cb(IOTHUB_CLIENT_CONNECTION_UNAUTHENTICATED, IOTHUB_CLIENT_CONNECTION_COMMUNICATION_ERROR, transport_data->transport_ctx);
-
-            // DisconnectFromClient() pumps the MQTT client while draining the DISCONNECT, so PUBACKs
-            // for the still pending messages can be delivered re-entrantly, which removes and frees
-            // their entries. nextListEntry may therefore already be freed: stop walking the list.
-            // The entries that survived are re-examined on the next DoWork.
-            disconnected = true;
-            break;
+            message_completed = true;
         }
-        else if (((current_ms - msg_detail_entry->msgPublishTime) / 1000) > RESEND_TIMEOUT_VALUE_MIN)
+        // Do not resend on a connection about to be torn down. A message resent in this pass has a publish
+        // time after current_ms, so it is not resent again when the walk revisits it.
+        else if (!disconnect_required && current_ms >= msg_detail_entry->msgPublishTime &&
+            ((current_ms - msg_detail_entry->msgPublishTime) / 1000) > RESEND_TIMEOUT_VALUE_MIN)
         {
             // Ensure that the packet state is PUBLISH_TYPE and then attempt to send the message
             // again
@@ -2534,6 +2533,7 @@ static bool ProcessPendingTelemetryMessages(PMQTTTRANSPORT_HANDLE_DATA transport
                     (void)DList_RemoveEntryList(current_entry);
                     notifyApplicationOfSendMessageComplete(msg_detail_entry->iotHubMessageEntry, transport_data, IOTHUB_CLIENT_CONFIRMATION_ERROR);
                     free(msg_detail_entry);
+                    message_completed = true;
                 }
                 else
                 {
@@ -2542,6 +2542,7 @@ static bool ProcessPendingTelemetryMessages(PMQTTTRANSPORT_HANDLE_DATA transport
                         (void)DList_RemoveEntryList(current_entry);
                         notifyApplicationOfSendMessageComplete(msg_detail_entry->iotHubMessageEntry, transport_data, IOTHUB_CLIENT_CONFIRMATION_ERROR);
                         free(msg_detail_entry);
+                        message_completed = true;
                     }
                 }
             }
@@ -2550,10 +2551,20 @@ static bool ProcessPendingTelemetryMessages(PMQTTTRANSPORT_HANDLE_DATA transport
                 msg_detail_entry->msgPublishTime = current_ms;
             }
         }
-        current_entry = nextListEntry.Flink;
+        // A completion callback may call SDK APIs that pump the MQTT client (e.g. OPTION_KEEP_ALIVE), whose
+        // PUBACK handling frees other entries: resume from the live list head. Revisited entries are no-ops.
+        current_entry = message_completed ? transport_data->telemetry_waitingForAck.Flink : next_entry;
     }
 
-    return disconnected;
+    // Done after the walk: DisconnectFromClient() pumps the MQTT client, whose PUBACK handling
+    // removes and frees entries of telemetry_waitingForAck.
+    if (disconnect_required)
+    {
+        DisconnectFromClient(transport_data);
+        transport_data->transport_callbacks.connection_status_cb(IOTHUB_CLIENT_CONNECTION_UNAUTHENTICATED, IOTHUB_CLIENT_CONNECTION_COMMUNICATION_ERROR, transport_data->transport_ctx);
+    }
+
+    return disconnect_required;
 }
 
 //
