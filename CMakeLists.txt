@@ -326,18 +326,6 @@ else ()
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/deps/azure-macro-utils-c)
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/deps/c-logging)
 
-    # On Win32 x86, get_thread_stack.c uses RtlVirtualUnwind (x64-only) and
-    # fails with #error.  Exclude the original and provide a stub instead.
-    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 4)
-        set_source_files_properties(
-            ${CMAKE_CURRENT_LIST_DIR}/deps/c-logging/v2/src/get_thread_stack.c
-            TARGET_DIRECTORY c_logging_v2_core c_logging_v2
-            PROPERTIES HEADER_FILE_ONLY TRUE
-        )
-        target_sources(c_logging_v2_core PRIVATE ${CMAKE_CURRENT_LIST_DIR}/compat_stubs/get_thread_stack_x86_stub.c)
-        target_sources(c_logging_v2 PRIVATE ${CMAKE_CURRENT_LIST_DIR}/compat_stubs/get_thread_stack_x86_stub.c)
-    endif()
-
     # c-logging creates c_logging_v2; create alias so guard checks pass.
     if (NOT TARGET c_logging)
         add_library(c_logging ALIAS c_logging_v2)
