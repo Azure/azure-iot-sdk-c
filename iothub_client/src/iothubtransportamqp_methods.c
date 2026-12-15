@@ -600,7 +600,7 @@ int iothubtransportamqp_methods_subscribe(IOTHUBTRANSPORT_AMQP_METHODS_HANDLE io
     ON_METHODS_UNSUBSCRIBED on_methods_unsubscribed, void* on_methods_unsubscribed_context)
 {
     int result;
-    char link_unique_id[LINK_UNIQUE_ID_BUFFER_SIZE];
+    char link_unique_id[LINK_UNIQUE_ID_BUFFER_SIZE] = { 0 };
 
     if ((iothubtransport_amqp_methods_handle == NULL) ||
         (session_handle == NULL) ||
