@@ -77,7 +77,7 @@ WORKDIR ..
 
 #########################################
 # Build uuid
-RUN wget https://mirrors.edge.kernel.org/pub/linux/utils/util-linux/v2.32/util-linux-2.32-rc2.tar.gz 
+RUN wget https://cdn.kernel.org/pub/linux/utils/util-linux/v2.32/util-linux-2.32-rc2.tar.gz 
 RUN tar -xvf util-linux-2.32-rc2.tar.gz 
 WORKDIR util-linux-2.32-rc2/ 
 RUN ./configure --with-sysroot=${TOOLCHAIN_SYSROOT} --prefix=${TOOLCHAIN_PREFIX} --target=${TOOLCHAIN_PLATFORM} --host=${TOOLCHAIN_PLATFORM} --disable-all-programs  --disable-bash-completion --enable-libuuid
