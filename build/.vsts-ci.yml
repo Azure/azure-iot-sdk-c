@@ -89,9 +89,8 @@ stages:
           $PSVersionTable
           New-Item -ItemType Directory -Force -Path test_config | Out-Null
 
-          # TEMP: pinned to a working branch on iot-sdks-e2e-fx until the fix is merged to master.
-          # Revert to master once https://github.com/Azure/iot-sdks-e2e-fx/tree/ewertons/install-stable-azure-iot-extension-by-default is merged.
-          $PsmUrl = 'https://raw.githubusercontent.com/Azure/iot-sdks-e2e-fx/ewertons/install-stable-azure-iot-extension-by-default/scripts/Azure.Iot.Sdk.Test.psm1'
+          # The module installs the azure-iot CLI extension version it is pinned to.
+          $PsmUrl = 'https://raw.githubusercontent.com/Azure/iot-sdks-e2e-fx/master/scripts/Azure.Iot.Sdk.Test.psm1'
           $PsmPath = Join-Path $PWD 'Azure.Iot.Sdk.Test.psm1'
           Invoke-WebRequest -Uri $PsmUrl -OutFile $PsmPath -UseBasicParsing
           Import-Module $PsmPath
@@ -1278,7 +1277,7 @@ stages:
 
   - job: OSX
     pool:
-      vmImage: 'macOS-14'
+      vmImage: 'macOS-15'
     displayName: 'OSX'
     steps:
     - checkout: self
@@ -1310,7 +1309,7 @@ stages:
 
   - job: xcodenative
     pool:
-      vmImage: 'macOS-14'
+      vmImage: 'macOS-15'
     displayName: 'Xcode Native'
     steps:
     - checkout: self
@@ -1321,11 +1320,11 @@ stages:
       displayName: Download artifact (test config scripts)
     - script: |
         curl --version
-        export DYLD_LIBRARY_PATH="/usr/local/Cellar/curl/$(ls -b /usr/local/Cellar/curl | grep -e '[0-9\.]')/lib"
+        export DYLD_LIBRARY_PATH="$(brew --prefix curl)/lib"
         ./jenkins/osx_xcode_native.sh
       displayName: 'Build'
     - script: |
-        export DYLD_LIBRARY_PATH="/usr/local/Cellar/curl/$(ls -b /usr/local/Cellar/curl | grep -e '[0-9\.]')/lib"
+        export DYLD_LIBRARY_PATH="$(brew --prefix curl)/lib"
         cd cmake
         bash -c 'source "$(Pipeline.Workspace)/test_config_scripts/set_e2e_test_env_vars.sh" && ctest -T test --no-compress-output -C "Debug" -V -j 8 --schedule-random -E iothubclient_mqtt_dt_e2e'
       displayName: 'Run Tests'
