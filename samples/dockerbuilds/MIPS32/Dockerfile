@@ -41,7 +41,7 @@ RUN wget https://curl.se/download/curl-${CURL_VERSION}.tar.gz
 RUN tar -xvf curl-${CURL_VERSION}.tar.gz
 
 # Linux utilities for libuuid
-RUN wget https://mirrors.edge.kernel.org/pub/linux/utils/util-linux/v2.32/util-linux-2.32-rc2.tar.gz
+RUN wget https://cdn.kernel.org/pub/linux/utils/util-linux/v2.32/util-linux-2.32-rc2.tar.gz
 RUN tar -xvf util-linux-2.32-rc2.tar.gz
 
 #########################################

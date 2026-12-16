@@ -67,7 +67,7 @@ RUN wget http://curl.haxx.se/download/curl-7.60.0.tar.gz
 RUN tar -xvf curl-7.60.0.tar.gz
 
 # Linux utilities for libuuid
-RUN wget https://mirrors.edge.kernel.org/pub/linux/utils/util-linux/v2.32/util-linux-2.32-rc2.tar.gz
+RUN wget https://cdn.kernel.org/pub/linux/utils/util-linux/v2.32/util-linux-2.32-rc2.tar.gz
 RUN tar -xvf util-linux-2.32-rc2.tar.gz
 
 #########################################

@@ -73,7 +73,7 @@ RUN make install
 WORKDIR ..
 
 # Download the Linux utilities for libuuid and expand it
-RUN wget https://mirrors.edge.kernel.org/pub/linux/utils/util-linux/v2.32/util-linux-2.32-rc2.tar.gz
+RUN wget https://cdn.kernel.org/pub/linux/utils/util-linux/v2.32/util-linux-2.32-rc2.tar.gz
 RUN tar -xvf util-linux-2.32-rc2.tar.gz
 
 # Build uuid
