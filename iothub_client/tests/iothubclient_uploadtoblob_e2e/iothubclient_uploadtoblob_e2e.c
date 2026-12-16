@@ -192,7 +192,8 @@ static void uploadToBlobCallback(IOTHUB_CLIENT_FILE_UPLOAD_RESULT fileUploadResu
     }
 }
 
-static void poll_for_upload_completion(const UPLOADTOBLOB_CALLBACK_OUTCOME* outcome)
+/** @brief Waits up to IOTHUB_UPLOADTOBLOB_TIMEOUT_SEC for @p outcome to leave PENDING.  @return true if it did. */
+static bool poll_for_upload_completion(const UPLOADTOBLOB_CALLBACK_OUTCOME* outcome)
 {
     time_t nowTime;
     time_t beginOperation = time(NULL);
@@ -225,18 +226,20 @@ static void poll_for_upload_completion(const UPLOADTOBLOB_CALLBACK_OUTCOME* outc
     {
         LogError("Upload did not complete within %d seconds; IoTHubClient_Destroy will wait for the upload thread", IOTHUB_UPLOADTOBLOB_TIMEOUT_SEC);
     }
+    return !continue_running;
 }
 
-/** @brief Asserts on @p outcome.  Call after IoTHubClient_Destroy, which joins the upload threads. */
-static void check_upload_result(const UPLOADTOBLOB_CALLBACK_OUTCOME* outcome)
+/** @brief Asserts on @p outcome and on @p isCompletedInTime from poll_for_upload_completion.  Call after IoTHubClient_Destroy, which joins the upload threads. */
+static void check_upload_result(const UPLOADTOBLOB_CALLBACK_OUTCOME* outcome, bool isCompletedInTime)
 {
-    if (UPLOADTOBLOB_CALLBACK_FAILED == outcome->status)
+    if (!isCompletedInTime)
+    {
+        // Checked first, so an upload that finished while IoTHubClient_Destroy waited still fails the test.
+        ASSERT_FAIL("Upload timed out performing file upload (status %d after IoTHubClient_Destroy)", (int)outcome->status);
+    }
+    else if (UPLOADTOBLOB_CALLBACK_FAILED == outcome->status)
     {
         ASSERT_FAIL("Upload failed in callback, final upload result %s (see callback log for details)", MU_ENUM_TO_STRING(IOTHUB_CLIENT_FILE_UPLOAD_RESULT, outcome->finalResult));
-    }
-    else if (UPLOADTOBLOB_CALLBACK_PENDING == outcome->status)
-    {
-        ASSERT_FAIL("Upload timed out performing file upload");
     }
     else if (UPLOADTOBLOB_CALLBACK_SUCCEEDED == outcome->status)
     {
@@ -303,9 +306,9 @@ static void e2e_uploadtoblob_test(IOTHUB_CLIENT_TRANSPORT_PROVIDER protocol, IOT
         result = IoTHubClient_UploadToBlobAsync(iotHubClientHandle, TEST_UPLOADTOBLOB_DESTINATION_FILE, UPLOADTOBLOB_E2E_TEST_DATA, strlen((const char*)UPLOADTOBLOB_E2E_TEST_DATA), uploadToBlobCallback, &g_uploadToBlobOutcome);
         ASSERT_ARE_EQUAL(IOTHUB_CLIENT_RESULT, IOTHUB_CLIENT_OK, result, "Could not IoTHubClient_UploadToBlobAsync");
 
-        poll_for_upload_completion(&g_uploadToBlobOutcome);
+        bool isUploadCompletedInTime = poll_for_upload_completion(&g_uploadToBlobOutcome);
         IoTHubClient_Destroy(iotHubClientHandle);
-        check_upload_result(&g_uploadToBlobOutcome);
+        check_upload_result(&g_uploadToBlobOutcome, isUploadCompletedInTime);
     }
 }
 
@@ -431,9 +434,9 @@ static void e2e_uploadtoblob_multiblock_test(IOTHUB_CLIENT_TRANSPORT_PROVIDER pr
         }
         ASSERT_ARE_EQUAL(IOTHUB_CLIENT_RESULT, IOTHUB_CLIENT_OK, result, "Could not IoTHubClient_UploadToBlobAsync");
 
-        poll_for_upload_completion(&g_uploadToBlobOutcome);
+        bool isUploadCompletedInTime = poll_for_upload_completion(&g_uploadToBlobOutcome);
         IoTHubClient_Destroy(iotHubClientHandle);
-        check_upload_result(&g_uploadToBlobOutcome);
+        check_upload_result(&g_uploadToBlobOutcome, isUploadCompletedInTime);
     }
 }
 
