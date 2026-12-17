@@ -1336,7 +1336,6 @@ stages:
     displayName: 'OSX'
     steps:
     - checkout: self
-      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
       # Hosted macOS agents intermittently lose GitHub connectivity while cloning submodules.
@@ -1371,7 +1370,6 @@ stages:
     displayName: 'Xcode Native'
     steps:
     - checkout: self
-      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
       # Hosted macOS agents intermittently lose GitHub connectivity while cloning submodules.
