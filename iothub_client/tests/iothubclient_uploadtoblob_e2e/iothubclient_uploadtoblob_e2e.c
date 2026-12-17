@@ -58,6 +58,7 @@ typedef struct UPLOADTOBLOB_CALLBACK_OUTCOME
 static IOTHUB_ACCOUNT_INFO_HANDLE g_iothubAcctInfo;
 
 static bool uploadToBlobCauseAbort;
+static IOTHUB_CLIENT_FILE_UPLOAD_RESULT uploadToBlobExpectedFinalResult;
 static int uploadBlobNumber;
 
 static LOCK_HANDLE updateBlobTestLock;
@@ -96,6 +97,8 @@ TEST_DEFINE_ENUM_TYPE(IOTHUB_CLIENT_RESULT, IOTHUB_CLIENT_RESULT_VALUES);
 
 static const char TEST_UPLOADTOBLOB_DESTINATION_FILE[] = "upload_destination_file.txt";
 static const char TEST_UPLOADTOBLOB_DESTINATION_FILE_MULTIBLOCK[] = "upload_destination_file_multiblock.txt";
+// Not shared with other tests, so the no-data upload never finds a blob left by an earlier test.
+static const char TEST_UPLOADTOBLOB_DESTINATION_FILE_MULTIBLOCK_NO_DATA[] = "upload_destination_file_multiblock_no_data.txt";
 static const char TEST_UPLOADTOBLOB_DESTINATION_FILE_CLOSE_THREAD[] = "close_thread_test.txt";
 static const unsigned char* UPLOADTOBLOB_E2E_TEST_DATA = (const unsigned char*)"e2e_UPLOADTOBLOB_CALLBACK test data";
 static const char* uploadDataFromCallback = "AAA-";
@@ -332,9 +335,8 @@ static IOTHUB_CLIENT_FILE_UPLOAD_GET_DATA_RESULT uploadToBlobGetDataEx(IOTHUB_CL
         if (data == NULL)
         {
             // We're invoked for the final time when we're done uploading and with ultimate result.
-            // An abort fails the upload, so the SDK reports FILE_UPLOAD_ERROR. The abort replaces the request
-            // that would have returned the empty block, so both cases end on call number 2.
-            IOTHUB_CLIENT_FILE_UPLOAD_RESULT expectedResult = uploadToBlobCauseAbort ? FILE_UPLOAD_ERROR : FILE_UPLOAD_OK;
+            // The abort replaces the request that would have returned the empty block, so all cases end on call number 2.
+            IOTHUB_CLIENT_FILE_UPLOAD_RESULT expectedResult = uploadToBlobExpectedFinalResult;
 
             outcome->finalResult = result;
 
@@ -421,16 +423,21 @@ static void e2e_uploadtoblob_multiblock_test(IOTHUB_CLIENT_TRANSPORT_PROVIDER pr
         size_t enableCurlVerboseLogging = 1;
         (void)IoTHubClient_SetOption(iotHubClientHandle, OPTION_CURL_VERBOSE, &enableCurlVerboseLogging);
 
+        const char* destinationFileName = noData ? TEST_UPLOADTOBLOB_DESTINATION_FILE_MULTIBLOCK_NO_DATA : TEST_UPLOADTOBLOB_DESTINATION_FILE_MULTIBLOCK;
+
         uploadToBlobCauseAbort = causeAbort;
+        // An abort fails the upload. With no data the SDK commits no blob, so IoT Hub rejects the
+        // completion notification (InvalidStorageEndpointOrBlob) and the SDK reports FILE_UPLOAD_ERROR.
+        uploadToBlobExpectedFinalResult = (causeAbort || noData) ? FILE_UPLOAD_ERROR : FILE_UPLOAD_OK;
         reset_upload_outcome(&g_uploadToBlobOutcome);
         uploadBlobNumber = noData ? 1 : 0;
         if (useExMethod)
         {
-            result = IoTHubClient_UploadMultipleBlocksToBlobAsyncEx(iotHubClientHandle, TEST_UPLOADTOBLOB_DESTINATION_FILE_MULTIBLOCK, uploadToBlobGetDataEx, &g_uploadToBlobOutcome);
+            result = IoTHubClient_UploadMultipleBlocksToBlobAsyncEx(iotHubClientHandle, destinationFileName, uploadToBlobGetDataEx, &g_uploadToBlobOutcome);
         }
         else
         {
-            result = IoTHubClient_UploadMultipleBlocksToBlobAsync(iotHubClientHandle, TEST_UPLOADTOBLOB_DESTINATION_FILE_MULTIBLOCK, uploadToBlobGetData, &g_uploadToBlobOutcome);
+            result = IoTHubClient_UploadMultipleBlocksToBlobAsync(iotHubClientHandle, destinationFileName, uploadToBlobGetData, &g_uploadToBlobOutcome);
         }
         ASSERT_ARE_EQUAL(IOTHUB_CLIENT_RESULT, IOTHUB_CLIENT_OK, result, "Could not IoTHubClient_UploadToBlobAsync");
 
