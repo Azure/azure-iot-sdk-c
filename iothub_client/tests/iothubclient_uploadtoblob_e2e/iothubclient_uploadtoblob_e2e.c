@@ -41,12 +41,11 @@
 #include "iothubtransporthttp.h"
 #endif
 
-typedef enum UPLOADTOBLOB_CALLBACK_STATUS
-{
-    UPLOADTOBLOB_CALLBACK_PENDING,
-    UPLOADTOBLOB_CALLBACK_SUCCEEDED,
+#define UPLOADTOBLOB_CALLBACK_STATUS_VALUES \
+    UPLOADTOBLOB_CALLBACK_PENDING,          \
+    UPLOADTOBLOB_CALLBACK_SUCCEEDED,        \
     UPLOADTOBLOB_CALLBACK_FAILED
-} UPLOADTOBLOB_CALLBACK_STATUS;
+MU_DEFINE_ENUM_WITHOUT_INVALID(UPLOADTOBLOB_CALLBACK_STATUS, UPLOADTOBLOB_CALLBACK_STATUS_VALUES);
 
 /** @brief Outcome of an upload, written by SDK callbacks under updateBlobTestLock and asserted on by the test thread. */
 typedef struct UPLOADTOBLOB_CALLBACK_OUTCOME
@@ -91,7 +90,7 @@ static UPLOADTOBLOB_CALLBACK_OUTCOME g_uploadToBlobOutcome;
 
 #define INDEFINITE_TIME ((time_t)(-1))
 
-TEST_DEFINE_ENUM_TYPE(UPLOADTOBLOB_CALLBACK_STATUS, IOTHUB_CLIENT_FILE_UPLOAD_RESULT_VALUES);
+TEST_DEFINE_ENUM_TYPE_WITHOUT_INVALID(UPLOADTOBLOB_CALLBACK_STATUS, UPLOADTOBLOB_CALLBACK_STATUS_VALUES);
 
 TEST_DEFINE_ENUM_TYPE(IOTHUB_CLIENT_RESULT, IOTHUB_CLIENT_RESULT_VALUES);
 
@@ -557,7 +556,7 @@ static void e2e_uploadtoblob_close_handle_with_active_thread(IOTHUB_CLIENT_TRANS
     ASSERT_ARE_EQUAL(int, (int)LOCK_OK, (int)Lock(updateBlobTestLock));
     UPLOADTOBLOB_CALLBACK_STATUS slowThreadStatus = g_uploadToBlobOutcome.status;
     (void)Unlock(updateBlobTestLock);
-    ASSERT_IS_TRUE(slowThreadStatus == UPLOADTOBLOB_CALLBACK_SUCCEEDED, "Worker thread's callback uploadToBlobBlockForALongTime did not complete as expected (status %d, see callback log)", (int)slowThreadStatus);
+    ASSERT_ARE_EQUAL(UPLOADTOBLOB_CALLBACK_STATUS, UPLOADTOBLOB_CALLBACK_SUCCEEDED, slowThreadStatus, "Worker thread's callback uploadToBlobBlockForALongTime did not complete as expected (see callback log)");
 
     LogInfo("Returned from IoTHubClient_Destroy");
 }
@@ -581,6 +580,11 @@ TEST_FUNCTION_INITIALIZE(TestMethodInitialize)
 }
 
 #ifdef TEST_MQTT
+
+TEST_FUNCTION(IoTHub_MQTT_UploadMultipleBlocksToBlob)
+{
+    e2e_uploadtoblob_multiblock_test(MQTT_Protocol, false, false, false);
+}
 
 TEST_FUNCTION(IoTHub_MQTT_UploadMultipleBlocksToBlobEx)
 {
