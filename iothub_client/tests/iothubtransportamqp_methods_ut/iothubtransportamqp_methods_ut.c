@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
+#include <stdarg.h>
+#include <string.h>
 #include <stdbool.h>
 #endif
 
@@ -55,6 +57,7 @@ extern "C"
 #include "azure_c_shared_utility/gballoc.h"
 #include "azure_c_shared_utility/strings.h"
 #include "azure_c_shared_utility/crt_abstractions.h"
+#include "azure_c_shared_utility/uniqueid.h"
 #include "azure_uamqp_c/amqp_definitions_application_properties.h"
 
 #undef ENABLE_MOCK_FILTERING_SWITCH
@@ -202,13 +205,22 @@ extern "C"
 
     static int g_STRING_construct_sprintf_call_count;
     static int g_when_shall_STRING_construct_sprintf_fail;
+    #define MAX_CONSTRUCTED_STRINGS 8
+    static char g_constructed_strings[MAX_CONSTRUCTED_STRINGS][128];
 
     STRING_HANDLE STRING_construct_sprintf(const char* format, ...)
     {
         STRING_HANDLE result;
-        (void)format;
 
         g_STRING_construct_sprintf_call_count++;
+        if (g_STRING_construct_sprintf_call_count <= MAX_CONSTRUCTED_STRINGS)
+        {
+            va_list args;
+            va_start(args, format);
+            (void)vsnprintf(g_constructed_strings[g_STRING_construct_sprintf_call_count - 1], sizeof(g_constructed_strings[0]), format, args);
+            va_end(args);
+        }
+
         if (g_STRING_construct_sprintf_call_count == g_when_shall_STRING_construct_sprintf_fail)
         {
             result = NULL;
@@ -219,6 +231,15 @@ extern "C"
         }
 
         return result;
+    }
+
+    static int g_UniqueId_Generate_call_count;
+
+    static UNIQUEID_RESULT my_UniqueId_Generate(char* uid, size_t bufferSize)
+    {
+        g_UniqueId_Generate_call_count++;
+        (void)snprintf(uid, bufferSize, "uid-%d", g_UniqueId_Generate_call_count);
+        return UNIQUEID_OK;
     }
 
     char* umock_stringify_uuid(const uuid* value)
@@ -378,7 +399,10 @@ TEST_SUITE_INITIALIZE(suite_init)
     REGISTER_GLOBAL_MOCK_HOOK(messagesender_send_async, my_messagesender_send_async);
     REGISTER_GLOBAL_MOCK_HOOK(messagesender_create, my_messagesender_create);
     REGISTER_GLOBAL_MOCK_HOOK(messagereceiver_create, my_messagereceiver_create);
+    REGISTER_GLOBAL_MOCK_HOOK(UniqueId_Generate, my_UniqueId_Generate);
+    REGISTER_GLOBAL_MOCK_FAIL_RETURN(UniqueId_Generate, UNIQUEID_ERROR);
 
+    REGISTER_UMOCK_ALIAS_TYPE(UNIQUEID_RESULT, int);
     REGISTER_UMOCK_ALIAS_TYPE(MESSAGE_RECEIVER_HANDLE, void*);
     REGISTER_UMOCK_ALIAS_TYPE(MESSAGE_SENDER_HANDLE, void*);
     REGISTER_UMOCK_ALIAS_TYPE(LINK_HANDLE, void*);
@@ -409,6 +433,8 @@ static void reset_test_data()
 {
     g_STRING_construct_sprintf_call_count = 0;
     g_when_shall_STRING_construct_sprintf_fail = 0;
+    (void)memset(g_constructed_strings, 0, sizeof(g_constructed_strings));
+    g_UniqueId_Generate_call_count = 0;
     g_method_handle = NULL;
     g_on_message_send_complete_context = NULL;
     g_on_message_sender_state_changed_context = NULL;
@@ -450,6 +476,7 @@ static void setup_subscribe_expected_calls(bool testing_modules)
         correlation_id = "testdevice";
     }
 
+    STRICT_EXPECTED_CALL(UniqueId_Generate(IGNORED_PTR_ARG, 37));
     STRICT_EXPECTED_CALL(STRING_c_str(TEST_STRING_HANDLE))
         .SetReturn(device_bound_methods);
     STRICT_EXPECTED_CALL(messaging_create_source(device_bound_methods))
@@ -1118,6 +1145,7 @@ TEST_FUNCTION(when_constructing_the_requests_link_name_fails_iothubtransportamqp
     umock_c_reset_all_calls();
 
     g_when_shall_STRING_construct_sprintf_fail = 2;
+    STRICT_EXPECTED_CALL(UniqueId_Generate(IGNORED_PTR_ARG, 37));
     STRICT_EXPECTED_CALL(STRING_c_str(TEST_STRING_HANDLE))
         .SetReturn("/devices/test_device/methods/devicebound");
     STRICT_EXPECTED_CALL(messaging_create_source("/devices/test_device/methods/devicebound"))
@@ -1148,6 +1176,7 @@ TEST_FUNCTION(when_constructing_the_responses_link_name_fails_iothubtransportamq
     umock_c_reset_all_calls();
 
     g_when_shall_STRING_construct_sprintf_fail = 3;
+    STRICT_EXPECTED_CALL(UniqueId_Generate(IGNORED_PTR_ARG, 37));
     STRICT_EXPECTED_CALL(STRING_c_str(TEST_STRING_HANDLE))
         .SetReturn("/devices/test_device/methods/devicebound");
     STRICT_EXPECTED_CALL(messaging_create_source("/devices/test_device/methods/devicebound"))
@@ -1193,6 +1222,7 @@ TEST_FUNCTION(when_a_failure_occurs_iothubtransportamqp_methods_subscribe_fails)
 
     umock_c_reset_all_calls();
 
+    STRICT_EXPECTED_CALL(UniqueId_Generate(IGNORED_PTR_ARG, 37));
     STRICT_EXPECTED_CALL(STRING_c_str(TEST_STRING_HANDLE))
         .SetReturn("/devices/test_device/methods/devicebound");
     STRICT_EXPECTED_CALL(messaging_create_source("/devices/test_device/methods/devicebound"))
@@ -1256,16 +1286,16 @@ TEST_FUNCTION(when_a_failure_occurs_iothubtransportamqp_methods_subscribe_fails)
 
     for (size_t i = 0; i < umock_c_negative_tests_call_count(); i++)
     {
-        if ((i != 0) && // STRING_c_str
-            (i != 3) && // STRING_c_str
-            (i != 6) && // STRING_c_str
-            (i != 8) && // STRING_c_str
-            (i != 19) && // amqpvalue_destroy
+        if ((i != 1) && // STRING_c_str
+            (i != 4) && // STRING_c_str
+            (i != 7) && // STRING_c_str
+            (i != 9) && // STRING_c_str
             (i != 20) && // amqpvalue_destroy
             (i != 21) && // amqpvalue_destroy
             (i != 22) && // amqpvalue_destroy
             (i != 23) && // amqpvalue_destroy
-            (i != 28)) // STRING_delete
+            (i != 24) && // amqpvalue_destroy
+            (i != 29)) // STRING_delete
         {
             umock_c_negative_tests_reset();
             umock_c_negative_tests_fail_call(i);
@@ -1294,6 +1324,7 @@ TEST_FUNCTION(when_STRING_construct_sprintf_fails_iothubtransportamqp_methods_su
 
     umock_c_reset_all_calls();
     g_when_shall_STRING_construct_sprintf_fail = 1;
+    STRICT_EXPECTED_CALL(UniqueId_Generate(IGNORED_PTR_ARG, 37));
 
     /// act
     result = iothubtransportamqp_methods_subscribe(amqp_methods_handle, TEST_SESSION_HANDLE, test_on_methods_error, (void*)0x4242, test_on_method_request_received, (void*)0x4243, test_on_methods_unsubscribed, (void*)0x4344);
@@ -1301,6 +1332,58 @@ TEST_FUNCTION(when_STRING_construct_sprintf_fails_iothubtransportamqp_methods_su
     /// assert
     ASSERT_ARE_EQUAL(char_ptr, umock_c_get_expected_calls(), umock_c_get_actual_calls());
     ASSERT_ARE_NOT_EQUAL(int, 0, result);
+
+    /// cleanup
+    iothubtransportamqp_methods_destroy(amqp_methods_handle);
+}
+
+TEST_FUNCTION(iothubtransportamqp_methods_subscribe_after_unsubscribe_uses_new_link_names)
+{
+    /// arrange
+    IOTHUBTRANSPORT_AMQP_METHODS_HANDLE amqp_methods_handle = iothubtransportamqp_methods_create("testhost", "testdevice", NULL);
+    int constructed_string_count_after_first_subscribe;
+    int result;
+    umock_c_reset_all_calls();
+    setup_subscribe_expected_calls(false);
+    (void)iothubtransportamqp_methods_subscribe(amqp_methods_handle, TEST_SESSION_HANDLE, test_on_methods_error, (void*)0x4242, test_on_method_request_received, (void*)0x4243, test_on_methods_unsubscribed, (void*)0x4344);
+    constructed_string_count_after_first_subscribe = g_STRING_construct_sprintf_call_count;
+    iothubtransportamqp_methods_unsubscribe(amqp_methods_handle);
+    umock_c_reset_all_calls();
+    setup_subscribe_expected_calls(false);
+
+    /// act
+    result = iothubtransportamqp_methods_subscribe(amqp_methods_handle, TEST_SESSION_HANDLE, test_on_methods_error, (void*)0x4242, test_on_method_request_received, (void*)0x4243, test_on_methods_unsubscribed, (void*)0x4344);
+
+    /// assert
+    // Each subscribe constructs the peer endpoint, then the requests and responses link names.
+    ASSERT_ARE_EQUAL(char_ptr, umock_c_get_expected_calls(), umock_c_get_actual_calls());
+    ASSERT_ARE_EQUAL(int, 0, result);
+    ASSERT_ARE_EQUAL(int, 3, constructed_string_count_after_first_subscribe);
+    ASSERT_ARE_EQUAL(char_ptr, "methods_requests_link-testdevice-uid-1", g_constructed_strings[1]);
+    ASSERT_ARE_EQUAL(char_ptr, "methods_responses_link-testdevice-uid-1", g_constructed_strings[2]);
+    ASSERT_ARE_EQUAL(char_ptr, "methods_requests_link-testdevice-uid-2", g_constructed_strings[4]);
+    ASSERT_ARE_EQUAL(char_ptr, "methods_responses_link-testdevice-uid-2", g_constructed_strings[5]);
+
+    /// cleanup
+    iothubtransportamqp_methods_destroy(amqp_methods_handle);
+}
+
+TEST_FUNCTION(iothubtransportamqp_methods_subscribe_with_module_id_uses_unique_link_names)
+{
+    /// arrange
+    IOTHUBTRANSPORT_AMQP_METHODS_HANDLE amqp_methods_handle = iothubtransportamqp_methods_create("testhost", "testdevice", "testmoduleid");
+    int result;
+    umock_c_reset_all_calls();
+    setup_subscribe_expected_calls(true);
+
+    /// act
+    result = iothubtransportamqp_methods_subscribe(amqp_methods_handle, TEST_SESSION_HANDLE, test_on_methods_error, (void*)0x4242, test_on_method_request_received, (void*)0x4243, test_on_methods_unsubscribed, (void*)0x4344);
+
+    /// assert
+    ASSERT_ARE_EQUAL(char_ptr, umock_c_get_expected_calls(), umock_c_get_actual_calls());
+    ASSERT_ARE_EQUAL(int, 0, result);
+    ASSERT_ARE_EQUAL(char_ptr, "methods_requests_link-testdevice/testmoduleid-uid-1", g_constructed_strings[1]);
+    ASSERT_ARE_EQUAL(char_ptr, "methods_responses_link-testdevice/testmoduleid-uid-1", g_constructed_strings[2]);
 
     /// cleanup
     iothubtransportamqp_methods_destroy(amqp_methods_handle);

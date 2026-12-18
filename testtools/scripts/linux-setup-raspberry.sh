@@ -77,7 +77,7 @@ cd ${WORK_ROOT}
 ########## UTIL LINUX INSTALL ##########
 # Download the Linux utilities for libuuid and expand it
 export UTIL_LINUX_SOURCE=util-linux-2.33-rc2
-download_with_retries https://mirrors.edge.kernel.org/pub/linux/utils/util-linux/v2.33/${UTIL_LINUX_SOURCE}.tar.gz
+download_with_retries https://cdn.kernel.org/pub/linux/utils/util-linux/v2.33/${UTIL_LINUX_SOURCE}.tar.gz
 tar -xvf ${UTIL_LINUX_SOURCE}.tar.gz
 
 # Build uuid

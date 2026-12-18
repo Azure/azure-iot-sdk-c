@@ -9,6 +9,7 @@
 #include "azure_c_shared_utility/xlogging.h"
 #include "azure_c_shared_utility/strings.h"
 #include "azure_c_shared_utility/safe_math.h"
+#include "azure_c_shared_utility/uniqueid.h"
 #include "azure_uamqp_c/link.h"
 #include "azure_uamqp_c/messaging.h"
 #include "azure_uamqp_c/message_receiver.h"
@@ -17,6 +18,10 @@
 
 #include "internal/iothubtransportamqp_methods.h"
 #include "internal/iothub_internal_consts.h"
+
+#define REQUESTS_LINK_NAME_PREFIX "methods_requests_link"
+#define RESPONSES_LINK_NAME_PREFIX "methods_responses_link"
+#define LINK_UNIQUE_ID_BUFFER_SIZE 37
 
 typedef enum SUBSCRIBE_STATE_TAG
 {
@@ -467,27 +472,24 @@ STRING_HANDLE create_peer_endpoint_name(IOTHUBTRANSPORT_AMQP_METHODS_HANDLE ioth
     }
 }
 
-STRING_HANDLE create_requests_link_name(IOTHUBTRANSPORT_AMQP_METHODS_HANDLE iothubtransport_amqp_methods_handle)
+/**
+ * @brief Creates the name of a methods link for one subscription.
+ * @details The unique id keeps new link names distinct from those of a previous
+ *          subscription whose links may still be detaching on the same session.
+ * @param iothubtransport_amqp_methods_handle Methods handle with the device and module ids.
+ * @param link_name_prefix                    #REQUESTS_LINK_NAME_PREFIX or #RESPONSES_LINK_NAME_PREFIX.
+ * @param link_unique_id                      Unique id generated for the subscription.
+ * @return The link name, or NULL on failure.
+ */
+static STRING_HANDLE create_link_name(IOTHUBTRANSPORT_AMQP_METHODS_HANDLE iothubtransport_amqp_methods_handle, const char* link_name_prefix, const char* link_unique_id)
 {
     if (iothubtransport_amqp_methods_handle->module_id != NULL)
     {
-        return STRING_construct_sprintf("methods_requests_link-%s/%s", iothubtransport_amqp_methods_handle->device_id, iothubtransport_amqp_methods_handle->module_id);
+        return STRING_construct_sprintf("%s-%s/%s-%s", link_name_prefix, iothubtransport_amqp_methods_handle->device_id, iothubtransport_amqp_methods_handle->module_id, link_unique_id);
     }
     else
     {
-        return STRING_construct_sprintf("methods_requests_link-%s", iothubtransport_amqp_methods_handle->device_id);
-    }
-}
-
-STRING_HANDLE create_responses_link_name(IOTHUBTRANSPORT_AMQP_METHODS_HANDLE iothubtransport_amqp_methods_handle)
-{
-    if (iothubtransport_amqp_methods_handle->module_id != NULL)
-    {
-        return STRING_construct_sprintf("methods_responses_link-%s/%s", iothubtransport_amqp_methods_handle->device_id, iothubtransport_amqp_methods_handle->module_id);
-    }
-    else
-    {
-        return STRING_construct_sprintf("methods_responses_link-%s", iothubtransport_amqp_methods_handle->device_id);
+        return STRING_construct_sprintf("%s-%s-%s", link_name_prefix, iothubtransport_amqp_methods_handle->device_id, link_unique_id);
     }
 }
 
@@ -598,6 +600,7 @@ int iothubtransportamqp_methods_subscribe(IOTHUBTRANSPORT_AMQP_METHODS_HANDLE io
     ON_METHODS_UNSUBSCRIBED on_methods_unsubscribed, void* on_methods_unsubscribed_context)
 {
     int result;
+    char link_unique_id[LINK_UNIQUE_ID_BUFFER_SIZE] = { 0 };
 
     if ((iothubtransport_amqp_methods_handle == NULL) ||
         (session_handle == NULL) ||
@@ -612,6 +615,11 @@ int iothubtransportamqp_methods_subscribe(IOTHUBTRANSPORT_AMQP_METHODS_HANDLE io
     else if (iothubtransport_amqp_methods_handle->subscribe_state != SUBSCRIBE_STATE_NOT_SUBSCRIBED)
     {
         LogError("Already subscribed");
+        result = MU_FAILURE;
+    }
+    else if (UniqueId_Generate(link_unique_id, sizeof(link_unique_id)) != UNIQUEID_OK)
+    {
+        LogError("Cannot generate the unique id for the methods link names");
         result = MU_FAILURE;
     }
     else
@@ -646,7 +654,7 @@ int iothubtransportamqp_methods_subscribe(IOTHUBTRANSPORT_AMQP_METHODS_HANDLE io
                 }
                 else
                 {
-                    STRING_HANDLE requests_link_name = create_requests_link_name(iothubtransport_amqp_methods_handle);
+                    STRING_HANDLE requests_link_name = create_link_name(iothubtransport_amqp_methods_handle, REQUESTS_LINK_NAME_PREFIX, link_unique_id);
                     if (requests_link_name == NULL)
                     {
                         LogError("Cannot create methods requests link name.");
@@ -678,7 +686,7 @@ int iothubtransportamqp_methods_subscribe(IOTHUBTRANSPORT_AMQP_METHODS_HANDLE io
                                 }
                                 else
                                 {
-                                    STRING_HANDLE responses_link_name = create_responses_link_name(iothubtransport_amqp_methods_handle);
+                                    STRING_HANDLE responses_link_name = create_link_name(iothubtransport_amqp_methods_handle, RESPONSES_LINK_NAME_PREFIX, link_unique_id);
                                     if (responses_link_name == NULL)
                                     {
                                         LogError("Cannot create methods responses link name.");
