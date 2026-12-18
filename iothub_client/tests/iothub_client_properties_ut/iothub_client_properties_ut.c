@@ -1201,8 +1201,6 @@ TEST_FUNCTION(IoTHubClient_Properties_Deserializer_Create_writable_missing_versi
     test_IoTHubClient_Properties_Deserializer_Create_invalid_json(IOTHUB_CLIENT_PROPERTY_PAYLOAD_ALL, TEST_JSON_NO_VERSION);
 }
 
-// Matches the default of IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH.
-#define TEST_MAX_JSON_NESTING_DEPTH 64
 
 // Builds {"$version":1,"p":[[...0...]]} whose total nesting depth (root object included) is nestingDepth.
 static unsigned char* CreateWritablePropertiesWithNestingDepth(size_t nestingDepth)
@@ -1230,7 +1228,7 @@ static unsigned char* CreateWritablePropertiesWithNestingDepth(size_t nestingDep
 TEST_FUNCTION(IoTHubClient_Properties_Deserializer_Create_nesting_depth_at_limit_success)
 {
     // arrange
-    unsigned char* json = CreateWritablePropertiesWithNestingDepth(TEST_MAX_JSON_NESTING_DEPTH);
+    unsigned char* json = CreateWritablePropertiesWithNestingDepth(IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH);
 
     // act
     IOTHUB_CLIENT_PROPERTIES_DESERIALIZER_HANDLE h = TestAllocatePropertiesReader(IOTHUB_CLIENT_PROPERTY_PAYLOAD_WRITABLE_UPDATES, json);
@@ -1243,7 +1241,7 @@ TEST_FUNCTION(IoTHubClient_Properties_Deserializer_Create_nesting_depth_at_limit
 TEST_FUNCTION(IoTHubClient_Properties_Deserializer_Create_nesting_depth_over_limit_fails_without_parsing)
 {
     // arrange
-    unsigned char* json = CreateWritablePropertiesWithNestingDepth(TEST_MAX_JSON_NESTING_DEPTH + 1);
+    unsigned char* json = CreateWritablePropertiesWithNestingDepth(IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH + 1);
     IOTHUB_CLIENT_PROPERTIES_DESERIALIZER_HANDLE h = NULL;
     STRICT_EXPECTED_CALL(gballoc_free(NULL));
 
@@ -1264,10 +1262,10 @@ TEST_FUNCTION(IoTHubClient_Properties_Deserializer_Create_brackets_inside_string
     // arrange
     static const char prefix[] = "{\"$version\":1,\"p\":\"\\\"";
     static const char suffix[] = "\"}";
-    unsigned char json[(sizeof(prefix) - 1) + (2 * TEST_MAX_JSON_NESTING_DEPTH) + sizeof(suffix)];
+    unsigned char json[(sizeof(prefix) - 1) + (2 * IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH) + sizeof(suffix)];
     (void)memcpy(json, prefix, sizeof(prefix) - 1);
-    (void)memset(json + sizeof(prefix) - 1, '[', 2 * TEST_MAX_JSON_NESTING_DEPTH);
-    (void)memcpy(json + sizeof(prefix) - 1 + (2 * TEST_MAX_JSON_NESTING_DEPTH), suffix, sizeof(suffix));
+    (void)memset(json + sizeof(prefix) - 1, '[', 2 * IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH);
+    (void)memcpy(json + sizeof(prefix) - 1 + (2 * IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH), suffix, sizeof(suffix));
 
     // act
     IOTHUB_CLIENT_PROPERTIES_DESERIALIZER_HANDLE h = TestAllocatePropertiesReader(IOTHUB_CLIENT_PROPERTY_PAYLOAD_WRITABLE_UPDATES, json);

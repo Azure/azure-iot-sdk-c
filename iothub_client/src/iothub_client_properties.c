@@ -51,15 +51,6 @@ static const char TWIN_VERSION[] = "$version";
 static const char TWIN_COMPONENT_MARKER_NAME[] = "__t";
 static const char TWIN_COMPONENT_MARKER_VALUE[] = "c";
 
-/**
- * @brief Maximum nesting depth of objects and arrays accepted in a properties payload.
- * @details The JSON parser recurses once per nesting level, so this bounds the stack it uses.
- *          IoT Hub limits twin properties to 10 levels. Override at build time for constrained stacks.
- */
-#ifndef IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH
-#define IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH 64
-#endif
-
 // When writing a list of properties, whether to append a "," or nothing depends on whether more items are coming.
 static const char* AddCommaIfNeeded(bool lastItem)
 {
