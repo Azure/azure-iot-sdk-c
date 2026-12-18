@@ -242,6 +242,9 @@ typedef struct IOTHUB_CLIENT_PROPERTIES_DESERIALIZER_TAG* IOTHUB_CLIENT_PROPERTI
 *           Applications must call @p IoTHubClient_Properties_Deserializer_Destroy() to free @p 
 *           propertiesDeserializerHandle on completion.
 *
+*           Payloads whose objects and arrays nest deeper than IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH
+*           (default 64, overridable at build time) are rejected with IOTHUB_CLIENT_ERROR.
+*
 * @return   IOTHUB_CLIENT_OK upon success or an error code upon failure.
 */
 MOCKABLE_FUNCTION(, IOTHUB_CLIENT_RESULT, IoTHubClient_Properties_Deserializer_Create,  IOTHUB_CLIENT_PROPERTY_PAYLOAD_TYPE, payloadType, const unsigned char*, payload, size_t, payloadLength, IOTHUB_CLIENT_PROPERTIES_DESERIALIZER_HANDLE*, propertiesDeserializerHandle);

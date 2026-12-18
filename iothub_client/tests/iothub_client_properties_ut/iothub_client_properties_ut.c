@@ -1201,6 +1201,81 @@ TEST_FUNCTION(IoTHubClient_Properties_Deserializer_Create_writable_missing_versi
     test_IoTHubClient_Properties_Deserializer_Create_invalid_json(IOTHUB_CLIENT_PROPERTY_PAYLOAD_ALL, TEST_JSON_NO_VERSION);
 }
 
+// Matches the default of IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH.
+#define TEST_MAX_JSON_NESTING_DEPTH 64
+
+// Builds {"$version":1,"p":[[...0...]]} whose total nesting depth (root object included) is nestingDepth.
+static unsigned char* CreateWritablePropertiesWithNestingDepth(size_t nestingDepth)
+{
+    static const char prefix[] = "{\"$version\":1,\"p\":";
+    size_t arrayDepth = nestingDepth - 1;
+    size_t prefixLength = sizeof(prefix) - 1;
+    unsigned char* json = (unsigned char*)my_gballoc_malloc(prefixLength + (2 * arrayDepth) + 3);
+    ASSERT_IS_NOT_NULL(json);
+
+    unsigned char* current = json;
+    (void)memcpy(current, prefix, prefixLength);
+    current += prefixLength;
+    (void)memset(current, '[', arrayDepth);
+    current += arrayDepth;
+    *current++ = '0';
+    (void)memset(current, ']', arrayDepth);
+    current += arrayDepth;
+    *current++ = '}';
+    *current = '\0';
+
+    return json;
+}
+
+TEST_FUNCTION(IoTHubClient_Properties_Deserializer_Create_nesting_depth_at_limit_success)
+{
+    // arrange
+    unsigned char* json = CreateWritablePropertiesWithNestingDepth(TEST_MAX_JSON_NESTING_DEPTH);
+
+    // act
+    IOTHUB_CLIENT_PROPERTIES_DESERIALIZER_HANDLE h = TestAllocatePropertiesReader(IOTHUB_CLIENT_PROPERTY_PAYLOAD_WRITABLE_UPDATES, json);
+
+    // cleanup
+    IoTHubClient_Properties_Deserializer_Destroy(h);
+    my_gballoc_free(json);
+}
+
+TEST_FUNCTION(IoTHubClient_Properties_Deserializer_Create_nesting_depth_over_limit_fails_without_parsing)
+{
+    // arrange
+    unsigned char* json = CreateWritablePropertiesWithNestingDepth(TEST_MAX_JSON_NESTING_DEPTH + 1);
+    IOTHUB_CLIENT_PROPERTIES_DESERIALIZER_HANDLE h = NULL;
+    STRICT_EXPECTED_CALL(gballoc_free(NULL));
+
+    // act
+    IOTHUB_CLIENT_RESULT result = IoTHubClient_Properties_Deserializer_Create(IOTHUB_CLIENT_PROPERTY_PAYLOAD_WRITABLE_UPDATES, json, strlen((const char*)json), &h);
+
+    // assert
+    ASSERT_ARE_EQUAL(IOTHUB_CLIENT_RESULT, IOTHUB_CLIENT_ERROR, result);
+    ASSERT_IS_NULL(h);
+    ASSERT_ARE_EQUAL(char_ptr, umock_c_get_expected_calls(), umock_c_get_actual_calls());
+
+    // cleanup
+    my_gballoc_free(json);
+}
+
+TEST_FUNCTION(IoTHubClient_Properties_Deserializer_Create_brackets_inside_strings_ignored_for_nesting_depth_success)
+{
+    // arrange
+    static const char prefix[] = "{\"$version\":1,\"p\":\"\\\"";
+    static const char suffix[] = "\"}";
+    unsigned char json[(sizeof(prefix) - 1) + (2 * TEST_MAX_JSON_NESTING_DEPTH) + sizeof(suffix)];
+    (void)memcpy(json, prefix, sizeof(prefix) - 1);
+    (void)memset(json + sizeof(prefix) - 1, '[', 2 * TEST_MAX_JSON_NESTING_DEPTH);
+    (void)memcpy(json + sizeof(prefix) - 1 + (2 * TEST_MAX_JSON_NESTING_DEPTH), suffix, sizeof(suffix));
+
+    // act
+    IOTHUB_CLIENT_PROPERTIES_DESERIALIZER_HANDLE h = TestAllocatePropertiesReader(IOTHUB_CLIENT_PROPERTY_PAYLOAD_WRITABLE_UPDATES, json);
+
+    // cleanup
+    IoTHubClient_Properties_Deserializer_Destroy(h);
+}
+
 TEST_FUNCTION(IoTHubClient_Properties_Deserializer_Create_fail)
 {
     // arrange
