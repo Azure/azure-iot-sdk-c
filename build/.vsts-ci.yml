@@ -599,6 +599,10 @@ stages:
             # source is not downgraded to http.
             sudo sed -i -E 's|(https?://)[a-z0-9.-]*archive\.ubuntu\.com/ubuntu|\1archive.ubuntu.com/ubuntu|g' \
               /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources 2>/dev/null || true
+            # Hosted images read the archive through mirror+file:/etc/apt/apt-mirrors.txt,
+            # which tries the cloud mirror first and moves on only if it is
+            # unreachable. Drop the cloud mirror so archive.ubuntu.com serves.
+            sudo sed -i -E '/^https?:\/\/[a-z0-9.-]+\.archive\.ubuntu\.com\//d' /etc/apt/apt-mirrors.txt 2>/dev/null || true
           fi
           sleep 20
           sudo apt-get update || true
