@@ -526,6 +526,56 @@ static IOTHUB_CLIENT_RESULT ValidateDeserializerInputs(
     return result;
 }
 
+/**
+ * @brief Checks that JSON objects and arrays in @p json nest no deeper than @p maxDepth.
+ * @details Iterative, so it is safe to run on untrusted input before the recursive parser.
+ *          Brackets inside strings are ignored. Does not otherwise validate the JSON.
+ * @param[in] json        JSON text; need not be null-terminated.
+ * @param[in] jsonLength  Length of @p json in bytes.
+ * @param[in] maxDepth    Maximum nesting depth allowed.
+ * @return true if the nesting depth is at most @p maxDepth, false otherwise.
+ */
+static bool IsJsonNestingDepthWithinLimit(const unsigned char* json, size_t jsonLength, size_t maxDepth)
+{
+    bool result = true;
+    bool insideString = false;
+    size_t depth = 0;
+
+    for (size_t i = 0; (i < jsonLength) && result; i++)
+    {
+        unsigned char c = json[i];
+
+        if (insideString)
+        {
+            if (c == '\\')
+            {
+                i++;
+            }
+            else if (c == '"')
+            {
+                insideString = false;
+            }
+        }
+        else if (c == '"')
+        {
+            insideString = true;
+        }
+        else if ((c == '{') || (c == '['))
+        {
+            if (++depth > maxDepth)
+            {
+                result = false;
+            }
+        }
+        else if (((c == '}') || (c == ']')) && (depth > 0))
+        {
+            depth--;
+        }
+    }
+
+    return result;
+}
+
 // FillProperty retrieves properties that are children of jsonObject and puts them into properties 'property' to be returned to the application.
 static IOTHUB_CLIENT_RESULT FillProperty(IOTHUB_CLIENT_PROPERTIES_DESERIALIZER* propertiesDeserializer, const char* componentName, JSON_Value* propertyValue, const char* propertyName, IOTHUB_CLIENT_PROPERTY_PARSED* property)
 {
@@ -688,6 +738,11 @@ IOTHUB_CLIENT_RESULT IoTHubClient_Properties_Deserializer_Create(
     if ((result = ValidateDeserializerInputs(payloadType, payload, payloadLength, propertiesDeserializerHandle)) != IOTHUB_CLIENT_OK)
     {
         LogError("Invalid argument");
+    }
+    else if (!IsJsonNestingDepthWithinLimit(payload, payloadLength, IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH))
+    {
+        LogError("Properties JSON nests deeper than %d levels", IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH);
+        result = IOTHUB_CLIENT_ERROR;
     }
     else if ((propertiesDeserializer = (IOTHUB_CLIENT_PROPERTIES_DESERIALIZER*)calloc(1, sizeof(IOTHUB_CLIENT_PROPERTIES_DESERIALIZER))) == NULL)
     {

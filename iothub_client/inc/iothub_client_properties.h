@@ -71,6 +71,15 @@ extern "C"
 {
 #endif
 
+/**
+ * @brief Maximum nesting depth of objects and arrays accepted by IoTHubClient_Properties_Deserializer_Create().
+ * @details The JSON parser recurses once per nesting level, so this bounds the stack it uses.
+ *          IoT Hub limits twin properties to 10 levels. Override at build time for constrained stacks.
+ */
+#ifndef IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH
+#define IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH 64
+#endif
+
 /** @brief Current version of @p IOTHUB_CLIENT_PROPERTY_REPORTED structure.  */
 #define IOTHUB_CLIENT_PROPERTY_REPORTED_STRUCT_VERSION_1 1
 
@@ -241,6 +250,9 @@ typedef struct IOTHUB_CLIENT_PROPERTIES_DESERIALIZER_TAG* IOTHUB_CLIENT_PROPERTI
 *
 *           Applications must call @p IoTHubClient_Properties_Deserializer_Destroy() to free @p 
 *           propertiesDeserializerHandle on completion.
+*
+*           Payloads whose objects and arrays nest deeper than IOTHUB_CLIENT_PROPERTIES_MAX_JSON_NESTING_DEPTH
+*           (default 64, overridable at build time) are rejected with IOTHUB_CLIENT_ERROR.
 *
 * @return   IOTHUB_CLIENT_OK upon success or an error code upon failure.
 */
