@@ -31,6 +31,7 @@ stages:
     displayName: "Check Submodules"
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: false
 
     - task: PowerShell@2
@@ -74,6 +75,7 @@ stages:
       vmImage: 'ubuntu-24.04'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: false
       persistCredentials: true  # keeps the GitHub token in git config for the compare API
 
@@ -152,6 +154,7 @@ stages:
     displayName: 'Windows x64 (Debug)'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -180,6 +183,7 @@ stages:
     displayName: 'Windows x86'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -213,6 +217,7 @@ stages:
     displayName: 'Windows x64 (Release)'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -244,6 +249,7 @@ stages:
     displayName: 'Windows Dynamic'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -259,6 +265,7 @@ stages:
     displayName: 'Linux with Options'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - script: |
@@ -277,6 +284,7 @@ stages:
     displayName: "Raspberry Pi"
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - script: |
@@ -307,6 +315,7 @@ stages:
     displayName: "Cross Compile (MIPS32)"
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: false
       fetchDepth: 1
     - script: |
@@ -331,6 +340,7 @@ stages:
     displayName: "Cross Compile (ARM)"
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: false
       fetchDepth: 1
     - script: |
@@ -355,6 +365,7 @@ stages:
     displayName: 'Ubuntu 24.04 Build (Debug)'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - script: |
@@ -411,6 +422,7 @@ stages:
           NEEDS_E2E_CONFIG: 'true'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -452,6 +464,7 @@ stages:
     displayName: 'Clang (Debug)'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -506,6 +519,7 @@ stages:
     displayName: 'Clang (Release)'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -574,6 +588,7 @@ stages:
     displayName: 'Ubuntu 24.04 ARM64 (Cross-compile only)'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - script: |
@@ -693,6 +708,7 @@ stages:
     displayName: 'Ubuntu RIOT/DICE'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -738,6 +754,7 @@ stages:
     displayName: 'Ubuntu 24.04 with Dual IP Stack'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -787,6 +804,7 @@ stages:
     displayName: 'Debian Build Script'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -831,6 +849,7 @@ stages:
     displayName: 'Linux with Installed Deps'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - script: |
@@ -851,6 +870,7 @@ stages:
     displayName: 'WolfSSL'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -896,6 +916,7 @@ stages:
     displayName: 'BearSSL'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -944,6 +965,7 @@ stages:
     displayName: 'mbedTLS 2.16'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -1013,6 +1035,7 @@ stages:
     displayName: 'mbedTLS 2.28'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -1081,6 +1104,7 @@ stages:
     displayName: 'mbedTLS 3.x'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -1152,6 +1176,7 @@ stages:
     displayName: 'mbedTLS 4.x'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -1221,6 +1246,7 @@ stages:
     displayName: 'Linux with C-Ares'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -1265,6 +1291,7 @@ stages:
     displayName: 'OpenSSL with pkcs11 engine and SoftHSM'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - download: current
@@ -1309,10 +1336,9 @@ stages:
     displayName: 'OSX'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
-      # Hosted macOS agents intermittently lose GitHub connectivity while cloning submodules.
-      retryCountOnTaskFailure: 3
     - download: current
       artifact: $(TEST_CONFIG_ARTIFACT)
       displayName: Download artifact (test config scripts)
@@ -1343,10 +1369,9 @@ stages:
     displayName: 'Xcode Native'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
-      # Hosted macOS agents intermittently lose GitHub connectivity while cloning submodules.
-      retryCountOnTaskFailure: 3
     - download: current
       artifact: $(TEST_CONFIG_ARTIFACT)
       displayName: Download artifact (test config scripts)
@@ -1387,6 +1412,7 @@ stages:
       vmImage: 'windows-2022'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
     - task: CodeQL3000Init@0
