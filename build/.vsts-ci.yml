@@ -1340,10 +1340,9 @@ stages:
     displayName: 'OSX'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
-      # Hosted macOS agents intermittently lose GitHub connectivity while cloning submodules.
-      retryCountOnTaskFailure: 3
     - download: current
       artifact: $(TEST_CONFIG_ARTIFACT)
       displayName: Download artifact (test config scripts)
@@ -1374,10 +1373,9 @@ stages:
     displayName: 'Xcode Native'
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 3
       submodules: true
       fetchDepth: 1
-      # Hosted macOS agents intermittently lose GitHub connectivity while cloning submodules.
-      retryCountOnTaskFailure: 3
     - download: current
       artifact: $(TEST_CONFIG_ARTIFACT)
       displayName: Download artifact (test config scripts)
