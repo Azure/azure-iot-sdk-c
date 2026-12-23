@@ -2795,9 +2795,9 @@ IOTHUB_CLIENT_RESULT IoTHubClientCore_LL_UploadToBlob(IOTHUB_CLIENT_CORE_LL_HAND
                 IoTHubClient_LL_UploadToBlob_DestroyContext(uploadContext);
             }
 
-            // TODO (ewertons): fix the http error status below.
             if (IoTHubClient_LL_UploadToBlob_NotifyCompletion(
-                    iotHubClientHandle->uploadToBlobHandle, uploadCorrelationId, uploadSucceeded, 400, NULL) != IOTHUB_CLIENT_OK)
+                    iotHubClientHandle->uploadToBlobHandle, uploadCorrelationId, uploadSucceeded,
+                    uploadSucceeded ? 200 : 400, NULL) != IOTHUB_CLIENT_OK)
             {
                 LogError("Failed completing upload to blob.");
                 result = IOTHUB_CLIENT_ERROR;
@@ -2832,73 +2832,20 @@ static IOTHUB_CLIENT_FILE_UPLOAD_GET_DATA_RESULT uploadMultipleBlocksCallbackWra
 IOTHUB_CLIENT_RESULT IoTHubClientCore_LL_UploadMultipleBlocksToBlob(IOTHUB_CLIENT_CORE_LL_HANDLE iotHubClientHandle, const char* destinationFileName, IOTHUB_CLIENT_FILE_UPLOAD_GET_DATA_CALLBACK getDataCallback, void* context)
 {
     IOTHUB_CLIENT_RESULT result;
-    if (
-        (iotHubClientHandle == NULL) ||
-        (destinationFileName == NULL) ||
-        (getDataCallback == NULL)
-        )
+    if (getDataCallback == NULL)
     {
         LogError("invalid parameters IOTHUB_CLIENT_CORE_LL_HANDLE iotHubClientHandle=%p, const char* destinationFileName=%p, getDataCallback=%p", iotHubClientHandle, destinationFileName, getDataCallback);
         result = IOTHUB_CLIENT_INVALID_ARG;
     }
     else
     {
-        char* uploadCorrelationId;
-        char* azureBlobSasUri;
+        UPLOAD_MULTIPLE_BLOCKS_WRAPPER_CONTEXT uploadMultipleBlocksWrapperContext;
+        uploadMultipleBlocksWrapperContext.getDataCallback = getDataCallback;
+        uploadMultipleBlocksWrapperContext.context = context;
 
-        if (IoTHubClient_LL_UploadToBlob_InitializeUpload(
-                iotHubClientHandle->uploadToBlobHandle, destinationFileName, &uploadCorrelationId, &azureBlobSasUri) != IOTHUB_CLIENT_OK)
-        {
-            LogError("Failed initializing upload in IoT Hub");
-            result = IOTHUB_CLIENT_ERROR;
-        }
-        else
-        {
-            bool uploadSucceeded;
-            IOTHUB_CLIENT_LL_UPLOADTOBLOB_CONTEXT_HANDLE uploadContext = IoTHubClient_LL_UploadToBlob_CreateContext(iotHubClientHandle->uploadToBlobHandle, azureBlobSasUri);
-
-            if (uploadContext == NULL)
-            {
-                LogError("Failed creating upload to blob context");
-                uploadSucceeded = false;
-            }
-            else
-            {
-                UPLOAD_MULTIPLE_BLOCKS_WRAPPER_CONTEXT uploadMultipleBlocksWrapperContext;
-                uploadMultipleBlocksWrapperContext.getDataCallback = getDataCallback;
-                uploadMultipleBlocksWrapperContext.context = context;
-
-                if (IoTHubClient_LL_UploadToBlob_UploadMultipleBlocks(
-                        uploadContext, uploadMultipleBlocksCallbackWrapper, &uploadMultipleBlocksWrapperContext) != IOTHUB_CLIENT_OK)
-                {
-                    LogError("Failed to upload multiple blocks to Azure blob");
-                    uploadSucceeded = false;
-                }
-                else
-                {
-                    uploadSucceeded = false;
-                }
-
-                IoTHubClient_LL_UploadToBlob_DestroyContext(uploadContext);
-            }
-
-            // TODO (ewertons): fix the http error status below.
-            if (IoTHubClient_LL_UploadToBlob_NotifyCompletion(
-                    iotHubClientHandle->uploadToBlobHandle, uploadCorrelationId, uploadSucceeded, 400, NULL) != IOTHUB_CLIENT_OK)
-            {
-                LogError("Failed completing upload to blob.");
-                result = IOTHUB_CLIENT_ERROR;
-            }
-            else
-            {
-                result = (uploadSucceeded ? IOTHUB_CLIENT_OK : IOTHUB_CLIENT_ERROR); 
-            }
-
-            free(uploadCorrelationId);
-            free(azureBlobSasUri);
-        }
+        result = IoTHubClientCore_LL_UploadMultipleBlocksToBlobEx(iotHubClientHandle, destinationFileName, uploadMultipleBlocksCallbackWrapper, &uploadMultipleBlocksWrapperContext);
     }
-    
+
     return result;
 }
 
