@@ -227,6 +227,7 @@ BEGIN_TEST_SUITE(hsm_client_tpm_ut)
         REGISTER_UMOCK_ALIAS_TYPE(TPMI_DH_ENTITY, unsigned int);
         REGISTER_UMOCK_ALIAS_TYPE(TPMI_DH_CONTEXT, unsigned int);
         REGISTER_UMOCK_ALIAS_TYPE(INT32, int);
+        REGISTER_UMOCK_ALIAS_TYPE(TPM_RC, uint32_t);
         REGISTER_UMOCK_ALIAS_TYPE(TPMI_RH_PROVISION, unsigned int);
         REGISTER_UMOCK_ALIAS_TYPE(TPMI_DH_PERSISTENT, unsigned int);
 
@@ -242,6 +243,11 @@ BEGIN_TEST_SUITE(hsm_client_tpm_ut)
         REGISTER_GLOBAL_MOCK_FAIL_RETURN(TSS_Create, TPM_RC_FAILURE);
         REGISTER_GLOBAL_MOCK_RETURN(TSS_GetTpmProperty, 1028);
 
+        REGISTER_GLOBAL_MOCK_FAIL_RETURN(TPM2B_ID_OBJECT_Unmarshal, TPM_RC_FAILURE);
+        REGISTER_GLOBAL_MOCK_FAIL_RETURN(TPM2B_ENCRYPTED_SECRET_Unmarshal, TPM_RC_FAILURE);
+        REGISTER_GLOBAL_MOCK_FAIL_RETURN(TPM2B_PRIVATE_Unmarshal, TPM_RC_FAILURE);
+        REGISTER_GLOBAL_MOCK_FAIL_RETURN(TPM2B_PUBLIC_Unmarshal, TPM_RC_FAILURE);
+        REGISTER_GLOBAL_MOCK_FAIL_RETURN(UINT16_Unmarshal, TPM_RC_FAILURE);
         REGISTER_GLOBAL_MOCK_RETURN(TPM2B_PUBLIC_Marshal, 1);
         REGISTER_GLOBAL_MOCK_FAIL_RETURN(TPM2B_PUBLIC_Marshal, 1025);
 
@@ -353,6 +359,13 @@ BEGIN_TEST_SUITE(hsm_client_tpm_ut)
         TPMI_DH_CONTEXT tmp_dh_ctx = { 0 };
         TPMI_DH_PERSISTENT tmp_dh_per = { 0 };
 
+        STRICT_EXPECTED_CALL(TPM2B_ID_OBJECT_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG));
+        STRICT_EXPECTED_CALL(TPM2B_ENCRYPTED_SECRET_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG));
+        STRICT_EXPECTED_CALL(TPM2B_PRIVATE_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG));
+        STRICT_EXPECTED_CALL(TPM2B_ENCRYPTED_SECRET_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG));
+        STRICT_EXPECTED_CALL(TPM2B_PUBLIC_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG, TRUE));
+        STRICT_EXPECTED_CALL(UINT16_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG));
+
         STRICT_EXPECTED_CALL(TSS_StartAuthSession(IGNORED_ARG, tmp_se, IGNORED_ARG, tmp_session, IGNORED_ARG))
             .IgnoreArgument_tpm()
             .IgnoreArgument_sessionType()
@@ -366,13 +379,6 @@ BEGIN_TEST_SUITE(hsm_client_tpm_ut)
             .IgnoreArgument_policySession()
             .IgnoreArgument_nonceTPM()
             .IgnoreArgument_expiration();
-
-        STRICT_EXPECTED_CALL(TPM2B_ID_OBJECT_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG));     // 2
-        STRICT_EXPECTED_CALL(TPM2B_ENCRYPTED_SECRET_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG));
-        STRICT_EXPECTED_CALL(TPM2B_PRIVATE_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG));
-        STRICT_EXPECTED_CALL(TPM2B_ENCRYPTED_SECRET_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG));
-        STRICT_EXPECTED_CALL(TPM2B_PUBLIC_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG, TRUE));
-        STRICT_EXPECTED_CALL(UINT16_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG));       // 7
 
         STRICT_EXPECTED_CALL(TPM2_ActivateCredential(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG, IGNORED_ARG, IGNORED_ARG, IGNORED_ARG, IGNORED_ARG, IGNORED_ARG))
             .IgnoreArgument_tpm()
@@ -577,7 +583,7 @@ BEGIN_TEST_SUITE(hsm_client_tpm_ut)
 
         umock_c_negative_tests_snapshot();
 
-        size_t calls_cannot_fail[] = { 2, 3, 4, 5, 6, 7, 10, 13 };
+        size_t calls_cannot_fail[] = { 10, 13 };
 
         //act
         size_t count = umock_c_negative_tests_call_count();
@@ -603,6 +609,20 @@ BEGIN_TEST_SUITE(hsm_client_tpm_ut)
         //cleanup
         hsm_client_tpm_destroy(sec_handle);
         umock_c_negative_tests_deinit();
+    }
+
+    TEST_FUNCTION(hsm_client_tpm_import_key_stops_before_tpm_on_unmarshal_failure)
+    {
+        HSM_CLIENT_HANDLE sec_handle = hsm_client_tpm_create();
+        umock_c_reset_all_calls();
+        STRICT_EXPECTED_CALL(TPM2B_ID_OBJECT_Unmarshal(IGNORED_ARG, IGNORED_ARG, IGNORED_ARG))
+            .SetReturn(TPM_RC_FAILURE);
+
+        int import_res = hsm_client_tpm_import_key(sec_handle, TEST_IMPORT_KEY, TEST_KEY_SIZE);
+
+        ASSERT_ARE_NOT_EQUAL(int, 0, import_res);
+        ASSERT_ARE_EQUAL(char_ptr, umock_c_get_expected_calls(), umock_c_get_actual_calls());
+        hsm_client_tpm_destroy(sec_handle);
     }
 
     TEST_FUNCTION(hsm_client_tpm_import_key_succeed)
