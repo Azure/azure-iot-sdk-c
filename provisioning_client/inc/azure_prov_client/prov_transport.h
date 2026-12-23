@@ -71,6 +71,19 @@ extern "C" {
         }
         return result;
     }
+
+    // Same rule as parse_retry_after_value, for transports that receive the
+    // retry-after as an AMQP int instead of a string: a value outside the
+    // accepted range falls back to the default throttle time.
+    static inline uint32_t parse_retry_after_value_int(int32_t retry_after)
+    {
+        uint32_t result = PROV_GET_THROTTLE_TIME;
+        if ((retry_after >= (int32_t)PROV_GET_THROTTLE_TIME) && (retry_after <= (int32_t)MAX_PROV_GET_THROTTLE_TIME))
+        {
+            result = (uint32_t)retry_after;
+        }
+        return result;
+    }
 #ifdef __cplusplus
 }
 #endif /* __cplusplus */

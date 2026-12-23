@@ -388,7 +388,7 @@ static int get_retry_after_property(PROV_TRANSPORT_AMQP_INFO* amqp_info, MESSAGE
                             }
                             else
                             {
-                                amqp_info->retry_after_value = (uint32_t)val_int;
+                                amqp_info->retry_after_value = parse_retry_after_value_int(val_int);
                                 found_value = true;
                                 result = 0;
                             }
