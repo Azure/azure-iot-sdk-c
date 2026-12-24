@@ -262,7 +262,26 @@ static int insert_key_in_tpm(HSM_CLIENT_INFO* sec_info, const unsigned char* key
 {
     int result;
     TSS_SESSION ek_sess = { { TPM_RH_NULL } };
-    if (create_tpm_session(sec_info, &ek_sess) != 0)
+    TPM2B_ID_OBJECT enc_key_blob = { 0 };
+    TPM2B_ENCRYPTED_SECRET tpm_enc_secret = { 0 };
+    TPM2B_PRIVATE id_key_dup_blob = { 0 };
+    TPM2B_ENCRYPTED_SECRET encrypt_wrap_key = { 0 };
+    TPM2B_PUBLIC id_key_Public = { 0 };
+    UINT16 enc_data_size = 0;
+    uint8_t* curr_pos = (uint8_t*)key;
+    INT32 act_size = (INT32)key_len;
+
+    if (TPM2B_ID_OBJECT_Unmarshal(&enc_key_blob, &curr_pos, &act_size) != TPM_RC_SUCCESS ||
+        TPM2B_ENCRYPTED_SECRET_Unmarshal(&tpm_enc_secret, &curr_pos, &act_size) != TPM_RC_SUCCESS ||
+        TPM2B_PRIVATE_Unmarshal(&id_key_dup_blob, &curr_pos, &act_size) != TPM_RC_SUCCESS ||
+        TPM2B_ENCRYPTED_SECRET_Unmarshal(&encrypt_wrap_key, &curr_pos, &act_size) != TPM_RC_SUCCESS ||
+        TPM2B_PUBLIC_Unmarshal(&id_key_Public, &curr_pos, &act_size, TRUE) != TPM_RC_SUCCESS ||
+        UINT16_Unmarshal(&enc_data_size, &curr_pos, &act_size) != TPM_RC_SUCCESS)
+    {
+        LogError("Failure unmarshalling TPM activation data");
+        result = MU_FAILURE;
+    }
+    else if (create_tpm_session(sec_info, &ek_sess) != 0)
     {
         LogError("Failure: Starting EK policy session");
         result = MU_FAILURE;
@@ -270,29 +289,9 @@ static int insert_key_in_tpm(HSM_CLIENT_INFO* sec_info, const unsigned char* key
     else
     {
         TPMT_SYM_DEF_OBJECT Aes128SymDef = { TPM_ALG_AES, 128, TPM_ALG_CFB };
-        TPM2B_ID_OBJECT enc_key_blob;
-        TPM2B_ENCRYPTED_SECRET tpm_enc_secret;
-        TPM2B_PRIVATE id_key_dup_blob;
-        TPM2B_ENCRYPTED_SECRET encrypt_wrap_key;
-        TPM2B_PUBLIC id_key_Public = { TPM_ALG_NULL };
-        UINT16 enc_data_size = 0;
         TPM2B_DIGEST inner_wrap_key = { 0 };
         TPM2B_PRIVATE id_key_priv;
         TPM_HANDLE load_id_key = TPM_ALG_NULL;
-
-        uint8_t* curr_pos = (uint8_t*)key;
-        uint32_t act_size = (int32_t)key_len;
-
-        DPS_UNMARSHAL(TPM2B_ID_OBJECT, &enc_key_blob);
-        DPS_UNMARSHAL(TPM2B_ENCRYPTED_SECRET, &tpm_enc_secret);
-        DPS_UNMARSHAL(TPM2B_PRIVATE, &id_key_dup_blob);
-        DPS_UNMARSHAL(TPM2B_ENCRYPTED_SECRET, &encrypt_wrap_key);
-        DPS_UNMARSHAL_FLAGGED(TPM2B_PUBLIC, &id_key_Public);
-
-        // The given TPM may support larger TPM2B_MAX_BUFFER than this API headers define.
-        // So instead of unmarshaling data in a standalone data structure just reuse the
-        // original activation buffer (after updating byte order of the UINT16 counter)
-        DPS_UNMARSHAL(UINT16, &enc_data_size);
 
         if (TPM2_ActivateCredential(&sec_info->tpm_device, &NullPwSession, &ek_sess, TPM_20_SRK_HANDLE, TPM_20_EK_HANDLE,
             &enc_key_blob, &tpm_enc_secret, &inner_wrap_key) != TPM_RC_SUCCESS)
@@ -518,7 +517,7 @@ const HSM_CLIENT_TPM_INTERFACE* hsm_client_tpm_interface(void)
 int hsm_client_tpm_import_key(HSM_CLIENT_HANDLE handle, const unsigned char* key, size_t key_len)
 {
     int result;
-    if (handle == NULL || key == NULL || key_len == 0)
+    if (handle == NULL || key == NULL || key_len == 0 || key_len > INT32_MAX)
     {
         LogError("Invalid argument specified handle: %p, key: %p, key_len: %lu", handle, key, (unsigned long)key_len);
         result = MU_FAILURE;
