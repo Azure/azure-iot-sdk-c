@@ -336,9 +336,9 @@ static int prov_sasltpm_challenge(CONCRETE_SASL_MECHANISM_HANDLE handle, const S
 {
     int result;
 
-    if (handle == NULL || resp_bytes == NULL)
+    if (handle == NULL || challenge_bytes == NULL || challenge_bytes->bytes == NULL || challenge_bytes->length == 0 || resp_bytes == NULL)
     {
-        LogError("Bad arguments: concrete_sasl_mechanism: %p, response_bytes: %p", handle, resp_bytes);
+        LogError("Bad arguments: concrete_sasl_mechanism: %p, challenge_bytes: %p, response_bytes: %p", handle, challenge_bytes, resp_bytes);
         result = MU_FAILURE;
     }
     else
